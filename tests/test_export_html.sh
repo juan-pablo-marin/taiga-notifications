@@ -56,7 +56,11 @@ cat > "$WORK/issues.json" <<JSON
   {"ref":303,"subject":"Issue sin fecha","due_date":null,
    "status_extra_info":{"name":"New","is_closed":false},
    "assigned_to_extra_info":null,
-   "priority":3,"severity":4,"type":8}
+    "priority":3,"severity":4,"type":8},
+    {"ref":304,"subject":"Issue rechazado (debe incluirse)","due_date":null,
+    "status_extra_info":{"name":"Rejected","is_closed":true},
+    "assigned_to_extra_info":{"full_name_display":"Carla Ruiz","username":"cruiz"},
+    "priority":3,"severity":4,"type":8}
 ]
 JSON
 
@@ -133,6 +137,7 @@ check '"ref":101' "Task activa incluida"
 check '"ref":201' "User story incluida"
 check '"ref":301' "Issue abierto incluido"
 check '"ref":303' "Issue sin fecha incluido"
+check '"ref":304' "Issue Rejected incluido aunque Taiga lo marque como cerrado"
 absent '"ref":102' "Task cerrada excluida"
 absent '"ref":302' "Issue cerrado excluido"
 check 'Beto Gomez, Diana Lopez' "Multi-asignado resuelto por members"
@@ -154,8 +159,8 @@ RAW_JSON="$(grep '^<script id="report-data"' "$OUT" | sed 's/^<script[^>]*>//')"
 DATA_JSON="$(printf '%s' "$RAW_JSON" | "$JQ" -c '.' 2>/dev/null)"
 if [[ -n "$DATA_JSON" ]]; then
   n="$(echo "$DATA_JSON" | "$JQ" 'length')"
-  echo "OK  : JSON embebido valido con $n items (esperado 4)"
-  [[ "$n" == "4" ]] || { echo "FAIL: se esperaban 4 items activos"; fail=1; }
+  echo "OK  : JSON embebido valido con $n items (esperado 5)"
+  [[ "$n" == "5" ]] || { echo "FAIL: se esperaban 5 items activos"; fail=1; }
 else
   echo "FAIL: no se pudo extraer/parsear el JSON embebido"; fail=1
 fi

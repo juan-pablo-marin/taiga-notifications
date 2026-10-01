@@ -196,7 +196,7 @@ jq -n -c \
   (
     ( ($tasks[0]  // []) | map(select(.status_extra_info.name as $s | $statuses | index($s) != null)) | map(norm(.; "task")) )
     + ( ($us[0]     // []) | map(select(.status_extra_info.name as $s | $statuses | index($s) != null)) | map(norm(.; "userstory")) )
-    + ( ($issues[0] // []) | map(select((.status_extra_info.is_closed) // false | not)) | map(norm(.; "issue")) )
+    + ( ($issues[0] // []) | map(select(((.status_extra_info.name // "") | ascii_downcase) != "closed")) | map(norm(.; "issue")) )
   )
   | sort_by(.due // "9999-99-99", .ref)
 ' > "$DATA_FILE"
