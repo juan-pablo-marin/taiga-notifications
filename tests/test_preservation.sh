@@ -124,6 +124,7 @@ combined='"'"'[
     "ref": 100,
     "subject": "Task for Alice",
     "due_date": "2026-01-15",
+    "status_extra_info": {"name": "New"},
     "entity_type": "task",
     "assigned_to_extra_info": {
       "email": "alice@example.com",
@@ -136,6 +137,7 @@ combined='"'"'[
     "ref": 101,
     "subject": "Task for Bob",
     "due_date": "2026-01-15",
+    "status_extra_info": {"name": "New"},
     "entity_type": "task",
     "assigned_to_extra_info": {
       "email": "bob@example.com",
@@ -177,6 +179,7 @@ combined='"'"'[
     "ref": 102,
     "subject": "Single task",
     "due_date": "2026-01-15",
+    "status_extra_info": {"name": "New"},
     "entity_type": "task",
     "assigned_to_extra_info": {
       "email": "single@example.com",
@@ -234,6 +237,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
     "ref": 100,
     "subject": "Task vencida",
     "due_date": "2020-01-01T00:00:00Z",
+    "status_extra_info": {"name": "New"},
     "assigned_to_extra_info": {
       "email": "assignee@example.com",
       "username": "assignee",
@@ -242,7 +246,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
   }
 ]
 EOF
-elif echo "$args" | grep -q "api/v1/userstories"; then
+elif echo "$args" | grep -qE "api/v1/(userstories|memberships)"; then
   echo '[]'
 elif echo "$args" | grep -q "discord.com/api/v10/users/@me/channels"; then
   # Track which DMs are opened
@@ -340,6 +344,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
     "ref": 100,
     "subject": "Task vencida",
     "due_date": "2020-01-01T00:00:00Z",
+    "status_extra_info": {"name": "New"},
     "assigned_to_extra_info": {
       "email": "assignee@example.com",
       "username": "assignee",
@@ -348,7 +353,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
   }
 ]
 EOF
-elif echo "$args" | grep -q "api/v1/userstories"; then
+elif echo "$args" | grep -qE "api/v1/(userstories|memberships)"; then
   echo '[]'
 elif echo "$args" | grep -q "discord.com/api/v10/users/@me/channels"; then
   if [[ -n "$out_file" ]]; then
@@ -428,7 +433,7 @@ args="$*"
 if echo "$args" | grep -q "api/v1/tasks"; then
   # Return tasks with future due dates (not tomorrow, not today, not overdue)
   echo '[]'
-elif echo "$args" | grep -q "api/v1/userstories"; then
+elif echo "$args" | grep -qE "api/v1/(userstories|memberships)"; then
   echo '[]'
 else
   echo '{}'
@@ -553,6 +558,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
     "ref": 100,
     "subject": "Task vencida",
     "due_date": "2020-01-01T00:00:00Z",
+    "status_extra_info": {"name": "New"},
     "assigned_to_extra_info": {
       "email": "dedup_user@example.com",
       "username": "dedup_user",
@@ -561,7 +567,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
   }
 ]
 EOF
-elif echo "$args" | grep -q "api/v1/userstories"; then
+elif echo "$args" | grep -qE "api/v1/(userstories|memberships)"; then
   echo '[]'
 elif echo "$args" | grep -q "discord.com/api/v10/users/@me/channels"; then
   if [[ -n "$out_file" ]]; then

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# If the Taiga API fails, export_tasks_html.sh must exit with an error and keep
+# the previous report instead of replacing it with an empty one.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -11,31 +13,42 @@ cat > "$WORK/previous.html" <<'HTML'
 <!DOCTYPE html><html><body><h1>PREVIOUS DATA</h1></body></html>
 HTML
 
-# Falso curl para simular que la API falla, y PATH sin jq para que el script falle antes de escribir el resultado final.
+# Fake curl: the API is unreachable (curl exit code 7 = could not connect).
 cat > "$WORK/bin/curl" <<'CURL'
 #!/usr/bin/env bash
-case "$*" in
-  *"/api/v1/auth"*) echo '{"auth_token":"faketoken"}' ;;
-  *) echo '[]' ;;
- esac
+echo "curl: (7) Failed to connect to taiga.example.com" >&2
+exit 7
 CURL
 chmod +x "$WORK/bin/curl"
 
 OUT="$WORK/out.html"
 cp "$WORK/previous.html" "$OUT"
 
-PATH="$WORK/bin:/bin:/usr/bin" \
+PATH="$WORK/bin:$PATH" \
 TAIGA_BASE_URL="https://taiga.example.com" \
 TAIGA_PROJECT_ID="42" \
 TAIGA_AUTH_TOKEN="faketoken" \
 TZ="America/Bogota" \
-  bash "$REPO/scripts/export_tasks_html.sh" "$OUT" >/tmp/test_no_overwrite.log 2>&1 || true
+  bash "$REPO/scripts/export_tasks_html.sh" "$OUT" >"$WORK/run.log" 2>&1
+rc=$?
 
-if grep -q "PREVIOUS DATA" "$OUT"; then
-  echo "OK: el archivo anterior se conserva cuando la actualización falla"
-  exit 0
+fail=0
+if [[ $rc -eq 0 ]]; then
+  echo "FAIL: the export should exit with an error when the API fails" >&2
+  fail=1
+fi
+if ! grep -q "PREVIOUS DATA" "$OUT"; then
+  echo "FAIL: the previous report was overwritten although the update failed" >&2
+  fail=1
+fi
+if ls "$WORK"/out.html.tmp.* >/dev/null 2>&1; then
+  echo "FAIL: temporary report file was left behind" >&2
+  fail=1
 fi
 
-echo "FAIL: el archivo se sobrescribió aunque la actualización falló" >&2
-cat "$OUT" >&2
-exit 1
+if [[ $fail -eq 0 ]]; then
+  echo "OK: previous report kept and error reported (exit $rc)"
+else
+  cat "$WORK/run.log" >&2
+fi
+exit $fail

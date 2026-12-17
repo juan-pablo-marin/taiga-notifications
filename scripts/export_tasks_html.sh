@@ -31,9 +31,16 @@ TAIGA_WEB_UI_BASE_URL="${TAIGA_WEB_UI_BASE_URL%/}"
 CURL_EXTRA=()
 case "${TAIGA_SSL_VERIFY,,}" in 0|false|no|off) CURL_EXTRA=(-k) ;; esac
 
-OUTPUT_FILE="${1:-/output/tareas_activas.html}"
+command -v jq >/dev/null 2>&1 || { echo "[export-html] jq is required" >&2; exit 1; }
+
+# The report is written to a temporary file next to the target and only moved
+# into place once it is complete. If the Taiga API fails, the previous report
+# is kept instead of being replaced by an empty or partial one.
+FINAL_OUTPUT_FILE="${1:-/output/tareas_activas.html}"
+mkdir -p "$(dirname "$FINAL_OUTPUT_FILE")"
+OUTPUT_FILE="${FINAL_OUTPUT_FILE}.tmp.$$"
 TMPDIR_WORK="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR_WORK"' EXIT
+trap 'rm -rf "$TMPDIR_WORK"; rm -f "$OUTPUT_FILE"' EXIT
 
 # Estados activos para tasks y user stories
 ACTIVE_STATUSES='["New","Ready","In progress","Code Review","Ready for test","QA Testing","QA Rejected","Waiting Deploy"]'
@@ -62,7 +69,8 @@ fetch_all_pages_to_file() {
     tmpfile="$(mktemp)"
     log "  Pagina $page: $url"
     curl "${CURL_EXTRA[@]}" -sS -D "$headers_file" -H "Authorization: Bearer ${token}" \
-      -H "Content-Type: application/json" "$url" > "$tmpfile" 2>&1 || { log "  curl fallo"; break; }
+      -H "Content-Type: application/json" "$url" > "$tmpfile" 2>&1 \
+      || { log "  curl failed: $url"; rm -f "$tmpfile" "$headers_file"; return 1; }
 
     # Merge into accumulator
     if jq -e 'type=="array"' "$tmpfile" >/dev/null 2>&1; then
@@ -72,8 +80,9 @@ fetch_all_pages_to_file() {
       jq -s '.[0] + .[1]' "$outfile" "${tmpfile}.r" > "${outfile}.tmp" && mv "${outfile}.tmp" "$outfile"
       rm -f "${tmpfile}.r"
     else
-      rm -f "$tmpfile"
-      break
+      log "  Unexpected response on page $page: $(head -c 200 "$tmpfile")"
+      rm -f "$tmpfile" "$headers_file"
+      return 1
     fi
     rm -f "$tmpfile"
 
@@ -94,22 +103,26 @@ TOKEN="$(get_token)"
 
 log "Obteniendo TODAS las tareas del proyecto (paginado)..."
 TASKS_FILE="$TMPDIR_WORK/tasks.json"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/tasks?project=${TAIGA_PROJECT_ID}" "$TASKS_FILE"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/tasks?project=${TAIGA_PROJECT_ID}" "$TASKS_FILE" \
+  || { log "ERROR: could not fetch tasks; keeping previous report"; exit 1; }
 log "  Tasks obtenidas: $(jq 'length' "$TASKS_FILE")"
 
 log "Obteniendo TODAS las user stories del proyecto (paginado)..."
 US_FILE="$TMPDIR_WORK/userstories.json"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/userstories?project=${TAIGA_PROJECT_ID}" "$US_FILE"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/userstories?project=${TAIGA_PROJECT_ID}" "$US_FILE" \
+  || { log "ERROR: could not fetch user stories; keeping previous report"; exit 1; }
 log "  User stories obtenidas: $(jq 'length' "$US_FILE")"
 
 log "Obteniendo TODOS los issues del proyecto (paginado)..."
 ISSUES_FILE="$TMPDIR_WORK/issues.json"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/issues?project=${TAIGA_PROJECT_ID}" "$ISSUES_FILE"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/issues?project=${TAIGA_PROJECT_ID}" "$ISSUES_FILE" \
+  || { log "ERROR: could not fetch issues; keeping previous report"; exit 1; }
 log "  Issues obtenidos: $(jq 'length' "$ISSUES_FILE")"
 
 log "Obteniendo miembros del proyecto..."
 MEMBERS_FILE="$TMPDIR_WORK/members.json"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/memberships?project=${TAIGA_PROJECT_ID}" "$MEMBERS_FILE"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/memberships?project=${TAIGA_PROJECT_ID}" "$MEMBERS_FILE" \
+  || log "WARN: optional data unavailable ($MEMBERS_FILE)"
 log "  Miembros obtenidos: $(jq 'length' "$MEMBERS_FILE")"
 
 # Catálogos de issues (el listado solo trae IDs numéricos para priority/severity/type)
@@ -117,9 +130,12 @@ log "Obteniendo catálogos de issues (prioridades, severidades, tipos)..."
 PRIORITIES_FILE="$TMPDIR_WORK/priorities.json"
 SEVERITIES_FILE="$TMPDIR_WORK/severities.json"
 ISSUE_TYPES_FILE="$TMPDIR_WORK/issue_types.json"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/priorities?project=${TAIGA_PROJECT_ID}" "$PRIORITIES_FILE"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/severities?project=${TAIGA_PROJECT_ID}" "$SEVERITIES_FILE"
-fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/issue-types?project=${TAIGA_PROJECT_ID}" "$ISSUE_TYPES_FILE"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/priorities?project=${TAIGA_PROJECT_ID}" "$PRIORITIES_FILE" \
+  || log "WARN: optional data unavailable ($PRIORITIES_FILE)"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/severities?project=${TAIGA_PROJECT_ID}" "$SEVERITIES_FILE" \
+  || log "WARN: optional data unavailable ($SEVERITIES_FILE)"
+fetch_all_pages_to_file "$TOKEN" "${TAIGA_BASE_URL}/api/v1/issue-types?project=${TAIGA_PROJECT_ID}" "$ISSUE_TYPES_FILE" \
+  || log "WARN: optional data unavailable ($ISSUE_TYPES_FILE)"
 log "  Prioridades: $(jq 'length' "$PRIORITIES_FILE") | Severidades: $(jq 'length' "$SEVERITIES_FILE") | Tipos: $(jq 'length' "$ISSUE_TYPES_FILE")"
 
 export TZ="${TZ:-America/Bogota}"
@@ -996,4 +1012,5 @@ cat >> "$OUTPUT_FILE" <<'SCRIPT'
 </html>
 SCRIPT
 
-log "HTML generado: $OUTPUT_FILE"
+mv -f "$OUTPUT_FILE" "$FINAL_OUTPUT_FILE"
+log "HTML generado: $FINAL_OUTPUT_FILE"

@@ -102,6 +102,7 @@ combined='"'"'[
     "ref": 100,
     "subject": "Test task assigned to leader",
     "due_date": "2026-01-15",
+    "status_extra_info": {"name": "New"},
     "entity_type": "task",
     "assigned_to_extra_info": {
       "email": "lead@example.com",
@@ -170,6 +171,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
     "ref": 391,
     "subject": "Overdue task without Discord mapping",
     "due_date": "2025-01-10T00:00:00Z",
+    "status_extra_info": {"name": "New"},
     "assigned_to_extra_info": {
       "email": "unmapped@example.com",
       "username": "unmapped",
@@ -178,7 +180,7 @@ if echo "$args" | grep -q "api/v1/tasks"; then
   }
 ]
 EOF
-elif echo "$args" | grep -q "api/v1/userstories"; then
+elif echo "$args" | grep -qE "api/v1/(userstories|memberships)"; then
   echo '[]'
 elif echo "$args" | grep -q "discord.com"; then
   # Discord API - simulate failure
