@@ -8,3 +8,8 @@ __pycache__/
 # datos"). Cambia en cada ejecución y en cada entorno (local, VPS), por lo que
 # versionarlo solo genera conflictos de merge sin aportar nada útil.
 output/*.html
+
+# Editor / tooling
+.vscode/
+.idea/
+.kiro/

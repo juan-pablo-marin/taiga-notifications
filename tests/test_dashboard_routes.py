@@ -10,9 +10,9 @@ from app import app
 
 
 class DashboardRefreshRouteTest(unittest.TestCase):
-    def test_refresh_route_exists(self):
+    def test_regenerate_route_exists(self):
         routes = {route.path for route in app.routes}
-        self.assertIn('/refresh', routes)
+        self.assertIn('/regenerate', routes)
 
 
 if __name__ == '__main__':

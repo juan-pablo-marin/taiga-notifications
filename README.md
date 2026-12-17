@@ -1,57 +1,101 @@
-# taiga-discord-reminders
+# Taiga Notifications
 
-- **Recordatorios** a Discord (webhook) por tareas que vencen mañana, hoy o están vencidas y abiertas.
-- **Tablero web** (`taiga-dashboard`): tabla de **involucrados** (personas asignadas) con **cantidades por estado** de tareas abiertas (solo lectura).
+[![tests](https://github.com/juan-pablo-marin/taiga-notifications/actions/workflows/tests.yml/badge.svg)](https://github.com/juan-pablo-marin/taiga-notifications/actions/workflows/tests.yml)
+![Bash](https://img.shields.io/badge/Bash-jq-4EAA25?logo=gnubash&logoColor=white)
+![Python](https://img.shields.io/badge/Python-FastAPI-009688?logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-## Requisitos
+Daily deadline reminders and a team workload dashboard for [Taiga](https://taiga.io) projects.
 
-Docker y Docker Compose; archivo `.env` (ver `.env.example`).
+I built this for a QA and development team that tracked its work in Taiga. People missed due dates because Taiga has no proactive notifications, so the tool:
 
-## Arranque
+- **Sends Discord DMs** every morning to each assignee with tasks **due tomorrow**, **due today** or **overdue**.
+- **Sends a daily summary** of the whole team to the team lead(s).
+- **Publishes a web dashboard** with open tasks, user stories and issues per person and per status, with filters and CSV export.
+
+## Architecture
+
+```text
+               ┌──────────────────────────────┐
+  cron 08:00   │  taiga-discord-reminders     │   Discord API
+ ─────────────▶│  (Alpine + supercronic)      │──────────────▶  DMs to assignees
+               │  scripts/remind.sh           │                 + lead summary
+               │  scripts/export_tasks_html.sh│──┐
+               └──────────────┬───────────────┘  │ writes
+                              │ Taiga REST API   ▼
+                              │            output/tareas_activas.html
+               ┌──────────────┴───────────────┐  ▲
+  browser ────▶│  taiga-dashboard (FastAPI)   │──┘ serves / regenerates
+               └──────────────────────────────┘
+```
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `scripts/remind.sh` | Bash, `curl`, `jq` | Fetches open items, classifies them by due date, maps Taiga users to Discord IDs and sends DMs. Keeps a state file so nobody gets the same message twice in a day. |
+| `scripts/export_tasks_html.sh` | Bash, `jq` | Generates a self-contained HTML report with KPIs, due-date badges, filters, column sorting and CSV export. No server needed to view it. |
+| `dashboard/` | Python 3.12, FastAPI, httpx, Jinja2 | Serves the report (`/`), a per-person status matrix (`/resumen`), on-demand regeneration (`POST /regenerate`) and a health check (`/healthz`). |
+| `docker-compose.yml` | Docker Compose | Runs both services with a persistent volume for the notification state. |
+
+## Getting started
+
+Requirements: Docker and Docker Compose.
 
 ```bash
-cd taiga-discord-reminders
-cp .env.example .env
-# Edita .env
-
+git clone https://github.com/juan-pablo-marin/taiga-notifications.git
+cd taiga-notifications
+cp .env.example .env      # fill in Taiga credentials and the Discord bot token
 docker compose up -d --build
 ```
 
-- Recordatorios Discord: contenedor `taiga-discord-reminders` (cron interno, p. ej. 08:00 `TZ`).
-- Tablero: **http://localhost:8080/** (o el puerto de `TAIGA_DASHBOARD_PORT`).
+- Dashboard: <http://localhost:8086/>
+- Reminders run every day at 08:00 in the configured `TZ`.
 
-### Solo tablero (sin Discord / sin cron)
-
-```bash
-docker compose up -d --build taiga-dashboard
-```
-
-Sigue necesitando credenciales Taiga en `.env`. Puedes dejar `DISCORD_WEBHOOK_URL` vacío si no usas el otro servicio.
-
-### Solo recordatorios Discord
-
-```bash
-docker compose up -d --build taiga-discord-reminders
-```
-
-## Prueba manual del script Discord
+Run the reminder once, by hand:
 
 ```bash
 docker compose run --rm --no-deps taiga-discord-reminders /scripts/remind.sh
 ```
 
-## Seguridad del tablero
+Run only one of the services:
 
-La página **no tiene login**: cualquiera con acceso al puerto ve los conteos. En servidor, suele bastar:
-
-```yaml
-ports:
-  - "127.0.0.1:8080:8080"
+```bash
+docker compose up -d --build taiga-dashboard
+docker compose up -d --build taiga-discord-reminders
 ```
 
-(edita `docker-compose.yml` o usa un proxy reverso con autenticación).
+## Configuration
 
-## Variables
+All settings live in `.env` (see [`.env.example`](.env.example)):
 
-Resumen en `.env.example`. El tablero usa las mismas `TAIGA_*` que el notificador; no escribe en Taiga ni usa bot de Discord.
-# taiga-notifications
+| Variable | Description |
+|---|---|
+| `TAIGA_BASE_URL`, `TAIGA_PROJECT_ID`, `TAIGA_PROJECT_SLUG` | Taiga instance and project |
+| `TAIGA_USERNAME` + `TAIGA_PASSWORD` or `TAIGA_AUTH_TOKEN` | Read-only credentials |
+| `DISCORD_BOT_TOKEN` | Bot used to send direct messages |
+| `DISCORD_USER_MAP_JSON` | `{"email": "discord_user_id"}` mapping |
+| `DISCORD_LEAD_EMAILS` | Leads who get the daily team summary |
+| `TAIGA_EMAIL_DOMAIN` | Fallback domain to match usernames without an email |
+| `TAIGA_NOTIFY_ONLY_LEAD` / `TAIGA_NOTIFY_EXCLUDE_LEAD` | Send only the lead summary, or only the assignee DMs |
+| `TZ` | Time zone used to decide what is "today" |
+
+## Testing
+
+The test suite runs on every push with GitHub Actions:
+
+- **Shell tests** (`tests/*.sh`) stub the Taiga and Discord APIs and check the notification rules. They cover leads who also have tasks, already-notified users, the only-lead and exclude-lead modes, and making sure a failed export never overwrites the last good report.
+- **Dashboard tests** (`tests/test_*.py`) check the FastAPI routes.
+- **Docker build** of both images.
+
+Run them locally:
+
+```bash
+for t in tests/test_*.sh; do bash "$t"; done          # needs bash + jq
+pip install -r dashboard/requirements.txt
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+## Security notes
+
+- The dashboard has **no authentication**. On a server, bind it to localhost (`127.0.0.1:8086:8086`) and put it behind a reverse proxy with auth.
+- The tool only **reads** from Taiga. It never changes tasks.
+- Secrets are read from `.env`, which is git-ignored.

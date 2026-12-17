@@ -24,6 +24,7 @@ TAIGA_NOTIFY_ASSIGNEE="${TAIGA_NOTIFY_ASSIGNEE:-}"; TAIGA_NOTIFY_ASSIGNEE="${TAI
 TAIGA_NOTIFY_ONLY_LEAD="${TAIGA_NOTIFY_ONLY_LEAD:-false}"; TAIGA_NOTIFY_ONLY_LEAD="${TAIGA_NOTIFY_ONLY_LEAD//$'\r'/}"
 TAIGA_NOTIFY_EXCLUDE_LEAD="${TAIGA_NOTIFY_EXCLUDE_LEAD:-false}"; TAIGA_NOTIFY_EXCLUDE_LEAD="${TAIGA_NOTIFY_EXCLUDE_LEAD//$'\r'/}"
 TAIGA_SSL_VERIFY="${TAIGA_SSL_VERIFY:-1}"; TAIGA_SSL_VERIFY="${TAIGA_SSL_VERIFY//$'\r'/}"
+TAIGA_EMAIL_DOMAIN="${TAIGA_EMAIL_DOMAIN:-example.com}"; TAIGA_EMAIL_DOMAIN="${TAIGA_EMAIL_DOMAIN//$'\r'/}"
 
 CURL_EXTRA=()
 case "${TAIGA_SSL_VERIFY,,}" in 0|false|no|off) CURL_EXTRA=(-k) ;; esac
@@ -55,7 +56,7 @@ lookup_discord_id_for_assignee() {
   if [[ -n "$username" ]]; then
     id="$(lookup_discord_id_by_email "$username")"
     [[ -n "$id" ]] && { echo "$id"; return; }
-    id="$(lookup_discord_id_by_email "${username}@example.com")"
+    id="$(lookup_discord_id_by_email "${username}@${TAIGA_EMAIL_DOMAIN}")"
     [[ -n "$id" ]] && { echo "$id"; return; }
   fi
   echo ""

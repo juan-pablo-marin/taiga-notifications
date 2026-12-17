@@ -1,4 +1,4 @@
-# Imagen mínima: recordatorios Taiga → Discord (solo webhook, sin bot).
+# Minimal image: Taiga -> Discord reminders (bot DMs) scheduled with supercronic.
 FROM alpine:3.20
 
 RUN apk add --no-cache bash curl jq ca-certificates tzdata
